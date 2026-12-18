@@ -1,3 +1,4 @@
 {
-    "cmake.sourceDirectory": "/home/zrh/Desktop/ros_ws/src/hxc_interfaces"
+    "cmake.sourceDirectory": "/home/zrh/Desktop/ros_ws/src/hxc_interfaces",
+    "python.analysis.autoImportCompletions": true
 }
