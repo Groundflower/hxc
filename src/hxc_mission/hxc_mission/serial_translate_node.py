@@ -6,25 +6,16 @@ from std_msgs.msg import UInt8
 import serial
 import threading
 import time
-import math
+from tf_transformations import quaternion_from_euler
 
 # ============ 行协议定义（TODO: 按你的文本协议补全） ============
 # 约定：一行一帧，行尾 '\n'，ASCII 文本
-# 示例（你定）：
-#   ODOM,1.23,0.45,0.78,0.10,0.00,0.20\n
-#   MECH_STATUS,2\n
-#   FAULT,4\n
-#   CMD_VEL,0.30,0.00,0.10\n
-#   MECH_CMD,2\n
 
 def pack_line(ftype, values):
-    """把类型+数值拼成一行，行尾 '\n'。TODO: 按你的格式改"""
-    # 例: "CMD_VEL,0.300,0.000,0.100\n"
-    s = ftype + "," + ",".join(str(v) for v in values) + "\n"
+    s = s = ftype + "," + ",".join(f'{float(v):.4f}' if isinstance(v, float) else str(v) for v in values) + "\n"
     return s.encode('ascii')
 
 def parse_line(line):
-    """解析一行，返回 (ftype, [float,...]) 或 None。TODO: 按你的格式改"""
     try:
         text = line.decode('ascii').strip()
     except UnicodeDecodeError:
@@ -79,7 +70,6 @@ class SerialBridgeNode(Node):
 
     # 下发
     def on_cmd_vel(self, msg):
-        # TODO: 只用 linear.x, linear.y, angular.z
         line = pack_line("CMD_VEL", [msg.linear.x, msg.linear.y, msg.angular.z])
         self._send(line)
         self.last_cmd_vel_t = time.time()
@@ -100,32 +90,38 @@ class SerialBridgeNode(Node):
     def _read_loop(self):
         while self.running and rclpy.ok():
             try:
-                line = self.ser.readline()      # 阻塞至 timeout，按 '\n' 切
+                line = self.ser.readline()
             except serial.SerialException:
                 self.get_logger().error('serial read exception')
                 # TODO: 发 /fault bit1（链路断）
                 break
             if not line:
-                continue                         # timeout 无数据
+                continue                         
             parsed = parse_line(line)
             if parsed is None:
-                continue                         # TODO: 可选统计坏行
+                continue                        
             ftype, vals = parsed
             self._dispatch(ftype, vals)
 
     def _dispatch(self, ftype: str, vals):
-        if ftype == "ODOM" and len(vals) == 6:
-            x, y, yaw, vx, vy, wz = vals
+        if ftype == "ODOM" and len(vals) == 5:
+            x, y, roll, pitch, yaw = vals 
             msg = Odometry()
             msg.header.stamp = self.get_clock().now().to_msg()
             msg.header.frame_id = 'odom'
             msg.child_frame_id = 'base_link'
             msg.pose.pose.position.x = x
             msg.pose.pose.position.y = y
-            # TODO: yaw -> quaternion z/w
-            msg.twist.twist.linear.x = vx
-            msg.twist.twist.linear.y = vy
-            msg.twist.twist.angular.z = wz
+            q = quaternion_from_euler(roll , pitch, yaw)
+            msg.pose.pose.orientation.x = q[0]
+            msg.pose.pose.orientation.y = q[1]
+            msg.pose.pose.orientation.z = q[2]
+            msg.pose.pose.orientation.w = q[3]
+
+            # # TODO: yaw -> quaternion z/w
+            # msg.twist.twist.linear.x = vx
+            # msg.twist.twist.linear.y = vy
+            # msg.twist.twist.angular.z = wz
             self.odom_pub.publish(msg)
         elif ftype == "MECH_STATUS" and len(vals) == 1:
             self.mech_pub.publish(UInt8(data=int(vals[0])))
@@ -140,7 +136,6 @@ class SerialBridgeNode(Node):
             if not self.cmd_vel_timeout_flag:
                 self.cmd_vel_timeout_flag = True
                 self.get_logger().warn('cmd_vel timeout')
-                # TODO: 停车由 MCU Safety 任务负责，这里只告警/可选发 fault
 
     def destroy_node(self):
         self.running = False

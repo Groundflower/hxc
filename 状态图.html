@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>导航思路 v5 · 状态图</title>
+<style>
+  :root {
+    --bg: #f3f6fb;
+    --card: #ffffff;
+    --ink: #172033;
+    --muted: #5b6b84;
+    --line: #d9e2ef;
+    --blue: #2563eb;
+    --blue-soft: #eff6ff;
+    --purple: #7c3aed;
+    --purple-soft: #f3ecff;
+    --teal: #0f766e;
+    --teal-soft: #ecfdf5;
+    --amber: #b45309;
+    --amber-soft: #fff7e6;
+    --red: #b91c1c;
+    --red-soft: #fff1f2;
+    --shadow: 0 14px 40px rgba(23, 32, 51, 0.08);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background:
+      radial-gradient(1200px 500px at 8% -10%, #e5efff 0%, transparent 60%),
+      radial-gradient(900px 500px at 100% 0%, #eaf8f1 0%, transparent 55%),
+      var(--bg);
+    color: var(--ink);
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
+    line-height: 1.55;
+  }
+
+  .page {
+    width: min(1740px, calc(100% - 32px));
+    margin: 0 auto;
+    padding: 28px 0 48px;
+  }
+
+  .hero {
+    padding: 26px 30px 24px;
+    border: 1px solid rgba(37, 99, 235, 0.16);
+    border-radius: 22px;
+    background: linear-gradient(135deg, #ffffff 0%, #f7fbff 58%, #f2fbf8 100%);
+    box-shadow: var(--shadow);
+    margin-bottom: 18px;
+  }
+
+  .kicker {
+    color: var(--teal);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  h1 {
+    margin: 6px 0 8px;
+    font-size: clamp(26px, 3vw, 38px);
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+  }
+
+  .sub {
+    margin: 0;
+    max-width: 1180px;
+    color: var(--muted);
+    font-size: 15px;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    box-shadow: var(--shadow);
+    padding: 20px 22px 22px;
+    margin-top: 18px;
+  }
+
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+
+  .card-head h2 {
+    margin: 0;
+    font-size: 19px;
+    letter-spacing: -0.01em;
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: var(--teal-soft);
+    color: var(--teal);
+    border: 1px solid #bfe7df;
+    font-size: 12.5px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .svg-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border-radius: 16px;
+    border: 1px solid #e1e9f4;
+    background: #fff;
+  }
+
+  svg {
+    display: block;
+    width: 100%;
+    min-width: 1280px;
+    height: auto;
+  }
+
+  svg text {
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
+  }
+
+  .state { fill: var(--blue-soft); stroke: #60a5fa; stroke-width: 2.2; }
+  .st-gray { fill: #f8fafc; stroke: #94a3b8; }
+  .st-vision { fill: var(--purple-soft); stroke: #a78bfa; }
+  .st-mech { fill: var(--amber-soft); stroke: #f59e0b; }
+  .st-ok { fill: var(--teal-soft); stroke: #34d399; }
+  .st-fault { fill: var(--red-soft); stroke: #fb7185; }
+  .st-loop { fill: #f8fafc; stroke: #60a5fa; stroke-dasharray: 7 5; }
+  .st-hook { fill: #ffffff; stroke: #14b8a6; stroke-width: 2; }
+
+  .state-title { font-size: 15px; font-weight: 700; fill: #172033; text-anchor: middle; }
+  .state-sub { font-size: 11px; fill: #475569; text-anchor: middle; }
+  .state-title-sm { font-size: 12.5px; font-weight: 700; fill: #172033; text-anchor: middle; }
+
+  .panel-fix { fill: #f0fdfa; stroke: #99f6e4; stroke-width: 1.8; }
+  .panel-opt { fill: #f8fafc; stroke: #cbd5e1; stroke-width: 1.6; stroke-dasharray: 7 5; }
+  .panel-title { font-size: 15px; font-weight: 700; fill: #0f766e; }
+  .panel-title-opt { fill: #475569; }
+  .note-sm { font-size: 11.5px; fill: #334155; }
+
+  .flow { fill: none; stroke: #475569; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .flow-blue { stroke: #2563eb; }
+  .flow-purple { stroke: #7c3aed; }
+  .flow-teal { stroke: #0f766e; }
+  .flow-amber { stroke: #b45309; }
+  .flow-red { stroke: #dc2626; }
+  .flow-dash { stroke-dasharray: 7 6; }
+  .flow-loop { stroke: #60a5fa; stroke-dasharray: 7 6; }
+
+  .elabel { font-size: 11px; fill: #475569; text-anchor: middle; paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+  .elabel-start { text-anchor: start; }
+  .elabel-red { fill: #b91c1c; }
+  .elabel-blue { fill: #1d4ed8; }
+
+  .mcu-table, .map-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 14px;
+    font-size: 13px;
+  }
+
+  .mcu-table th, .mcu-table td,
+  .map-table th, .map-table td {
+    border-bottom: 1px solid #e5edf7;
+    padding: 10px 12px;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .mcu-table th, .map-table th {
+    background: #f8fbff;
+    color: #334155;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .mcu-table tr:last-child td, .map-table tr:last-child td { border-bottom: 0; }
+
+  .tag {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #eef2ff;
+    color: #3730a3;
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .tag.amber { background: #fff7e6; color: #92400e; }
+  .tag.purple { background: #f3ecff; color: #6d28d9; }
+  .tag.teal { background: #ecfdf5; color: #0f766e; }
+  .tag.red { background: #fff1f2; color: #b91c1c; }
+
+  .legend-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 13px;
+    background: #fbfdff;
+    color: #334155;
+    font-size: 13px;
+  }
+
+  .swatch {
+    width: 26px;
+    height: 12px;
+    border-radius: 4px;
+    flex: 0 0 auto;
+    border: 1px solid transparent;
+  }
+
+  .swatch.nav { background: var(--blue-soft); border-color: #60a5fa; }
+  .swatch.vision { background: var(--purple-soft); border-color: #a78bfa; }
+  .swatch.mech { background: var(--amber-soft); border-color: #f59e0b; }
+  .swatch.ok { background: var(--teal-soft); border-color: #34d399; }
+  .swatch.fault { background: var(--red-soft); border-color: #fb7185; }
+
+  .legend-line {
+    display: inline-block;
+    width: 34px;
+    height: 0;
+    border-top: 2px solid #475569;
+    flex: 0 0 auto;
+  }
+  .legend-line.blue { border-top-color: var(--blue); }
+  .legend-line.purple { border-top-color: var(--purple); border-top-style: dashed; }
+  .legend-line.teal { border-top-color: var(--teal); }
+  .legend-line.red { border-top-color: #dc2626; border-top-style: dashed; }
+
+  .notes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 10px;
+  }
+
+  .note-card {
+    padding: 12px 14px;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #fbfdff;
+    color: #41526b;
+    font-size: 13px;
+  }
+
+  .note-card strong { color: #172033; }
+
+  @media (max-width: 900px) {
+    .page { width: min(100% - 18px, 1740px); padding-top: 14px; }
+    .hero, .card { padding: 16px; border-radius: 16px; }
+  }
+
+  @media print {
+    body { background: #fff; }
+    .page { width: 100%; padding: 0; }
+    .hero, .card { box-shadow: none; }
+    .svg-wrap { overflow: visible; }
+    svg { min-width: 0; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="hero">
+    <div class="kicker">导航思路 v5 · A 版</div>
+    <h1>状态图</h1>
+    <p class="sub">
+      上半页是上位机 <strong>mission_node</strong> 的任务状态机；路径上的可插拔修正点用通用 fix hook 处理。
+      下半页是下位机 <strong>MCU</strong> 的对外运行状态与任务安排；MCU 不维护 mission 状态机。
+    </p>
+  </header>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>上位机 mission_node 状态机</h2>
+      <span class="pill">A 版：停车 → 等停稳 → FIX_POSE</span>
+    </div>
+    <div class="svg-wrap">
+      <svg viewBox="0 0 1800 880" role="img" aria-labelledby="fsm-title fsm-desc">
+        <title id="fsm-title">上位机 mission_node 状态机</title>
+        <desc id="fsm-desc">v5-A 主状态流程、可插拔修正 hook、可选托盘分支和 FAULT 处理。</desc>
+
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+          </marker>
+          <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#2563eb"/>
+          </marker>
+          <marker id="arrow-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#7c3aed"/>
+          </marker>
+          <marker id="arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#0f766e"/>
+          </marker>
+          <marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect x="0" y="0" width="1800" height="880" fill="#ffffff"/>
+
+        <!-- ============ 第一行 ============ -->
+        <g>
+          <rect x="60" y="70" width="160" height="66" rx="14" class="state st-gray"/>
+          <text x="140" y="98" class="state-title">INIT</text>
+          <text x="140" y="118" class="state-sub">初始化 / HOME</text>
+        </g>
+        <g>
+          <rect x="270" y="70" width="190" height="66" rx="14" class="state st-gray"/>
+          <text x="365" y="98" class="state-title">WAIT_START</text>
+          <text x="365" y="118" class="state-sub">等 /start</text>
+        </g>
+        <g>
+          <rect x="510" y="70" width="190" height="66" rx="14" class="state"/>
+          <text x="605" y="98" class="state-title">GO_YELLOW</text>
+          <text x="605" y="118" class="state-sub">航点路径</text>
+        </g>
+        <g>
+          <rect x="750" y="70" width="200" height="66" rx="14" class="state st-vision"/>
+          <text x="850" y="98" class="state-title">SEARCH_BLOCK</text>
+          <text x="850" y="118" class="state-sub">视觉搜索</text>
+        </g>
+        <g>
+          <rect x="1000" y="70" width="210" height="66" rx="14" class="state st-vision"/>
+          <text x="1105" y="98" class="state-title">APPROACH_BLOCK</text>
+          <text x="1105" y="118" class="state-sub">视觉伺服</text>
+        </g>
+        <g>
+          <rect x="1260" y="70" width="180" height="66" rx="14" class="state st-mech"/>
+          <text x="1350" y="98" class="state-title">GRASP</text>
+          <text x="1350" y="118" class="state-sub">机构宏</text>
+        </g>
+
+        <path d="M220 103 H270" class="flow flow-blue" marker-end="url(#arrow-blue)"/>
+        <text x="245" y="94" class="elabel">就绪</text>
+
+        <path d="M460 103 H510" class="flow flow-blue" marker-end="url(#arrow-blue)"/>
+        <text x="485" y="94" class="elabel">/start</text>
+
+        <path d="M700 103 H750" class="flow flow-blue" marker-end="url(#arrow-blue)"/>
+        <text x="725" y="94" class="elabel">到点</text>
+
+        <path d="M950 103 H1000" class="flow flow-purple" marker-end="url(#arrow-purple)"/>
+        <text x="975" y="94" class="elabel">连续确认</text>
+
+        <path d="M1210 103 H1260" class="flow flow-purple" marker-end="url(#arrow-purple)"/>
+        <text x="1235" y="94" class="elabel">对准</text>
+
+        <!-- APPROACH 失败回 SEARCH -->
+        <path d="M1105 136 V176 H850 V136" class="flow flow-purple flow-dash" marker-end="url(#arrow-purple)"/>
+        <text x="978" y="170" class="elabel">丢目标 / 超时</text>
+
+        <!-- GRASP 完成 -> GO_RAMP -->
+        <path d="M1350 136 V212 H135 V250" class="flow flow-blue" marker-end="url(#arrow-blue)"/>
+        <text x="1364" y="188" class="elabel elabel-start">完成</text>
+
+        <!-- ============ 第二行 ============ -->
+        <g>
+          <rect x="60" y="250" width="150" height="66" rx="14" class="state"/>
+          <text x="135" y="278" class="state-title">GO_RAMP</text>
+          <text x="135" y="298" class="state-sub">航点路径</text>
+        </g>
+        <g>
+          <rect x="240" y="250" width="170" height="66" rx="14" class="state"/>
+          <text x="325" y="278" class="state-title">RAMP_ALIGN</text>
+          <text x="325" y="298" class="state-sub">坡道入口对正</text>
+        </g>
+        <g>
+          <rect x="440" y="250" width="140" height="66" rx="14" class="state"/>
+          <text x="510" y="278" class="state-title">CLIMB</text>
+          <text x="510" y="298" class="state-sub">低速上坡</text>
+        </g>
+        <g>
+          <rect x="610" y="250" width="160" height="66" rx="14" class="state"/>
+          <text x="690" y="278" class="state-title">GO_TOWER</text>
+          <text x="690" y="298" class="state-sub">航点路径</text>
+        </g>
+        <g>
+          <rect x="800" y="250" width="180" height="66" rx="14" class="state st-vision"/>
+          <text x="890" y="278" class="state-title">STACK_ALIGN</text>
+          <text x="890" y="298" class="state-sub">视觉堆塔</text>
+        </g>
+        <g>
+          <rect x="1010" y="250" width="140" height="66" rx="14" class="state st-mech"/>
+          <text x="1080" y="278" class="state-title">PLACE</text>
+          <text x="1080" y="298" class="state-sub">机构宏</text>
+        </g>
+        <g>
+          <rect x="1180" y="250" width="160" height="66" rx="14" class="state"/>
+          <text x="1260" y="278" class="state-title">BACK_OFF</text>
+          <text x="1260" y="298" class="state-sub">退到塔区出口</text>
+        </g>
+        <g>
+          <rect x="1370" y="250" width="150" height="66" rx="14" class="state st-ok"/>
+          <text x="1445" y="278" class="state-title">DECIDE</text>
+          <text x="1445" y="298" class="state-sub">策略选择</text>
+        </g>
+        <g>
+          <rect x="1590" y="250" width="140" height="66" rx="14" class="state st-gray"/>
+          <text x="1660" y="278" class="state-title">PARK</text>
+          <text x="1660" y="298" class="state-sub">结束</text>
+        </g>
+
+        <path d="M210 283 H240" class="flow flow-blue" marker-end="url(#arrow-blue)"/>
+        <text x="225" y="274" class="elabel">到点</text>
+
+        <path d="M410 283 H440" class="flow flow-blue" marker-end="url(#arrow-blue)"/>
+        <text x="425" y="274" class="elabel">对正</text>
+
+        <path d="M580 283 H610" class="flow flow-blue" marker-end="url(#arrow-blue)"/>
+        <text x="595" y="274" class="elabel">到顶</text>
+
+        <path d="M770 283 H800" class="flow flow-blue" marker-end="url(#arrow-blue)"/>
+        <text x="785" y="274" class="elabel">到点</text>
+
+        <path d="M980 283 H1010" class="flow flow-purple" marker-end="url(#arrow-purple)"/>
+        <text x="995" y="274" class="elabel">对准</text>
+
+        <path d="M1150 283 H1180" class="flow flow-blue" marker-end="url(#arrow-blue)"/>
+        <text x="1165" y="274" class="elabel">完成</text>
+
+        <path d="M1340 283 H1370" class="flow flow-blue" marker-end="url(#arrow-blue)"/>
+        <text x="1355" y="274" class="elabel">到点</text>
+
+        <path d="M1520 283 H1590" class="flow flow-blue" marker-end="url(#arrow-blue)"/>
+        <text x="1555" y="274" class="elabel">结束</text>
+
+        <!-- STACK 丢目标回退 -->
+        <path d="M890 316 V350 H1260 V316" class="flow flow-purple flow-dash" marker-end="url(#arrow-purple)"/>
+        <text x="1050" y="344" class="elabel">丢目标 &gt; 0.5 s</text>
+
+        <!-- DECIDE 继续 -> GO_RAMP_DOWN -->
+        <path d="M1445 316 V400 H155 V460" class="flow flow-blue" marker-end="url(#arrow-blue)"/>
+        <text x="1458" y="348" class="elabel elabel-start">继续</text>
+
+        <!-- ============ 第三行 ============ -->
+        <g>
+          <rect x="60" y="460" width="190" height="66" rx="14" class="state"/>
+          <text x="155" y="488" class="state-title">GO_RAMP_DOWN</text>
+          <text x="155" y="508" class="state-sub">航点路径</text>
+        </g>
+        <g>
+          <rect x="300" y="460" width="150" height="66" rx="14" class="state"/>
+          <text x="375" y="488" class="state-title">DESCEND</text>
+          <text x="375" y="508" class="state-sub">低速下坡</text>
+        </g>
+        <g>
+          <rect x="500" y="460" width="190" height="66" rx="14" class="state st-loop"/>
+          <text x="595" y="488" class="state-title">GO_YELLOW ↺</text>
+          <text x="595" y="508" class="state-sub">回循环，复用上方</text>
+        </g>
+
+        <path d="M250 493 H300" class="flow flow-blue" marker-end="url(#arrow-blue)"/>
+        <text x="275" y="484" class="elabel">到点</text>
+
+        <path d="M450 493 H500" class="flow flow-blue" marker-end="url(#arrow-blue)"/>
+        <text x="475" y="484" class="elabel">到坡底</text>
+
+        <!-- 回循环箭头 -->
+        <path d="M595 526 V550 H20 V30 H605 V70" class="flow flow-loop" marker-end="url(#arrow-blue)"/>
+        <text x="300" y="22" class="elabel elabel-blue">回循环</text>
+
+        <!-- 任意状态 -> FAULT -->
+        <g>
+          <rect x="1040" y="465" width="390" height="56" rx="14" class="state st-fault" style="stroke-dasharray:7 5;"/>
+          <text x="1235" y="487" class="state-sub" style="font-size:12px; fill:#991b1b;">任意状态：超时 / 故障 / 链路断</text>
+          <text x="1235" y="507" class="state-sub" style="font-size:12px; fill:#991b1b;">→ FAULT；人工复位 → INIT</text>
+        </g>
+        <g>
+          <rect x="1620" y="460" width="140" height="70" rx="14" class="state st-fault"/>
+          <text x="1690" y="489" class="state-title" style="fill:#991b1b;">FAULT</text>
+          <text x="1690" y="509" class="state-sub">人工复位 → INIT</text>
+        </g>
+        <path d="M1430 493 H1620" class="flow flow-red flow-dash" marker-end="url(#arrow-red)"/>
+
+        <!-- ============ 修正 hook 面板 ============ -->
+        <rect x="40" y="590" width="1180" height="260" rx="18" class="panel-fix"/>
+        <text x="60" y="618" class="panel-title">路径跟踪中的修正 hook（任何 GO_* / BACK_OFF 路径）</text>
+
+        <g>
+          <rect x="60" y="660" width="240" height="58" rx="13" class="state st-hook"/>
+          <text x="180" y="684" class="state-title" style="font-size:13.5px;">到达带 fix_target 的航点</text>
+          <text x="180" y="703" class="state-sub">暂停当前路径</text>
+        </g>
+        <g>
+          <rect x="340" y="660" width="180" height="58" rx="13" class="state st-hook"/>
+          <text x="430" y="684" class="state-title" style="font-size:13.5px;">WAIT_IDLE</text>
+          <text x="430" y="703" class="state-sub">从 /odom twist 判停稳</text>
+        </g>
+        <g>
+          <rect x="560" y="660" width="200" height="58" rx="13" class="state st-hook"/>
+          <text x="660" y="684" class="state-title" style="font-size:13.5px;">FIX_POSE</text>
+          <text x="660" y="703" class="state-sub">x / y / yaw</text>
+        </g>
+        <g>
+          <rect x="800" y="660" width="200" height="58" rx="13" class="state st-hook"/>
+          <text x="900" y="684" class="state-title" style="font-size:13.5px;">恢复原路径</text>
+          <text x="900" y="703" class="state-sub">主状态机不变</text>
+        </g>
+
+        <path d="M300 689 H340" class="flow flow-teal" marker-end="url(#arrow-teal)"/>
+        <path d="M520 689 H560" class="flow flow-teal" marker-end="url(#arrow-teal)"/>
+        <path d="M760 689 H800" class="flow flow-teal" marker-end="url(#arrow-teal)"/>
+
+        <text x="60" y="744" class="note-sm">WAIT_IDLE：|vx|, |vy| &lt; IDLE_V，|wz| &lt; IDLE_W，保持 IDLE_HOLD；机构空闲/完成且无 fault。</text>
+        <text x="60" y="764" class="note-sm">FIX_POSE：/vision/mode = 10 + target_index；/vision/target 给目标相对底盘的位姿。</text>
+        <text x="60" y="784" class="note-sm">mission 用目标参考位姿算 dx/dy/dyaw，限幅后更新 pose_offset；只改估计，不驱动底盘。</text>
+        <text x="60" y="804" class="note-sm">失败（看不到 / 低置信度 / 超限）：不更新 pose_offset，记录，默认继续原路径。</text>
+        <text x="60" y="824" class="note-sm">没有 fix_target 的航点不触发；FIX_POINTS 初始为空。</text>
+
+        <!-- ============ 可选托盘分支 ============ -->
+        <rect x="1240" y="590" width="520" height="260" rx="18" class="panel-opt"/>
+        <text x="1260" y="618" class="panel-title panel-title-opt">可选：托盘分支（CARRY_TWO=true，默认关闭）</text>
+        <text x="1260" y="640" class="note-sm">默认 false 不触发；托盘机械未确认前不要启用。</text>
+
+        <g>
+          <rect x="1260" y="660" width="90" height="44" rx="10" class="state st-mech"/>
+          <text x="1305" y="687" class="state-title-sm">GRASP</text>
+        </g>
+        <g>
+          <rect x="1380" y="660" width="150" height="44" rx="10" class="state st-mech"/>
+          <text x="1455" y="687" class="state-title-sm">STOW_TO_TRAY</text>
+        </g>
+        <g>
+          <rect x="1560" y="660" width="150" height="44" rx="10" class="state st-vision"/>
+          <text x="1635" y="687" class="state-title-sm">SEARCH_BLOCK</text>
+        </g>
+        <path d="M1350 682 H1380" class="flow flow-blue" marker-end="url(#arrow-blue)"/>
+        <path d="M1530 682 H1560" class="flow flow-blue" marker-end="url(#arrow-blue)"/>
+        <text x="1365" y="654" class="elabel" style="font-size:10px;">托盘空</text>
+
+        <g>
+          <rect x="1260" y="740" width="90" height="44" rx="10" class="state st-mech"/>
+          <text x="1305" y="767" class="state-title-sm">PLACE</text>
+        </g>
+        <g>
+          <rect x="1380" y="740" width="150" height="44" rx="10" class="state st-mech"/>
+          <text x="1455" y="767" class="state-title-sm">PICK_FROM_TRAY</text>
+        </g>
+        <g>
+          <rect x="1560" y="740" width="150" height="44" rx="10" class="state st-vision"/>
+          <text x="1635" y="767" class="state-title-sm">STACK_ALIGN</text>
+        </g>
+        <path d="M1350 762 H1380" class="flow flow-blue" marker-end="url(#arrow-blue)"/>
+        <path d="M1530 762 H1560" class="flow flow-blue" marker-end="url(#arrow-blue)"/>
+        <text x="1365" y="734" class="elabel" style="font-size:10px;">托盘有块</text>
+
+        <text x="1260" y="824" class="note-sm">对应主图：GRASP 后、PLACE 后；状态名与主图一致。</text>
+      </svg>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>下位机 MCU 状态安排</h2>
+      <span class="pill">MCU 不维护 mission 状态机</span>
+    </div>
+    <div class="svg-wrap">
+      <svg viewBox="0 0 1600 430" role="img" aria-labelledby="mcu-title mcu-desc">
+        <title id="mcu-title">下位机 MCU 对外运行状态</title>
+        <desc id="mcu-desc">MCU 的 BOOT、READY、DRIVE、STOPPING、MECH_BUSY、FAULT 状态以及任务划分。</desc>
+
+        <defs>
+          <marker id="m-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+          </marker>
+          <marker id="m-arrow-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#b45309"/>
+          </marker>
+          <marker id="m-arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#dc2626"/>
+          </marker>
+        </defs>
+
+        <rect x="0" y="0" width="1600" height="430" fill="#ffffff"/>
+
+        <text x="40" y="38" class="panel-title" style="fill:#92400e; font-size:17px;">MCU 对外运行状态（任务并行；不是 mission 状态机）</text>
+
+        <g>
+          <rect x="60" y="100" width="140" height="64" rx="14" class="state st-gray"/>
+          <text x="130" y="128" class="state-title">BOOT</text>
+          <text x="130" y="148" class="state-sub">初始化 / 自检</text>
+        </g>
+        <g>
+          <rect x="260" y="100" width="160" height="64" rx="14" class="state st-ok"/>
+          <text x="340" y="128" class="state-title">READY</text>
+          <text x="340" y="148" class="state-sub">空闲 / 可接收指令</text>
+        </g>
+        <g>
+          <rect x="500" y="100" width="140" height="64" rx="14" class="state"/>
+          <text x="570" y="128" class="state-title">DRIVE</text>
+          <text x="570" y="148" class="state-sub">执行 /cmd_vel</text>
+        </g>
+        <g>
+          <rect x="720" y="100" width="150" height="64" rx="14" class="state"/>
+          <text x="795" y="128" class="state-title">STOPPING</text>
+          <text x="795" y="148" class="state-sub">减速到停</text>
+        </g>
+        <g>
+          <rect x="260" y="250" width="180" height="64" rx="14" class="state st-mech"/>
+          <text x="350" y="278" class="state-title">MECH_BUSY</text>
+          <text x="350" y="298" class="state-sub">机构宏执行中</text>
+        </g>
+        <g>
+          <rect x="1260" y="140" width="180" height="72" rx="14" class="state st-fault"/>
+          <text x="1350" y="170" class="state-title" style="fill:#991b1b;">FAULT</text>
+          <text x="1350" y="190" class="state-sub">安全停车 / 故障</text>
+        </g>
+
+        <path d="M200 132 H260" class="flow" marker-end="url(#m-arrow)"/>
+        <text x="230" y="122" class="elabel">初始化</text>
+
+        <path d="M420 132 H500" class="flow" marker-end="url(#m-arrow)"/>
+        <text x="460" y="122" class="elabel">非零 /cmd_vel</text>
+
+        <path d="M640 132 H720" class="flow" marker-end="url(#m-arrow)"/>
+        <text x="680" y="122" class="elabel">零速 / 超时</text>
+
+        <!-- STOPPING -> READY 走上方 -->
+        <path d="M795 100 V60 H340 V100" class="flow" marker-end="url(#m-arrow)"/>
+        <text x="568" y="52" class="elabel">停稳</text>
+
+        <!-- READY <-> MECH_BUSY -->
+        <path d="M310 164 V250" class="flow flow-amber" marker-end="url(#m-arrow-amber)"/>
+        <path d="M380 250 V164" class="flow flow-amber" marker-end="url(#m-arrow-amber)"/>
+        <text x="300" y="210" class="elabel" style="text-anchor:end;">机构宏</text>
+        <text x="392" y="210" class="elabel elabel-start">DONE / FAIL</text>
+
+        <!-- 安全说明 -->
+        <g>
+          <rect x="940" y="90" width="290" height="75" rx="14" class="state st-fault" style="stroke-dasharray:7 5;"/>
+          <text x="1085" y="114" class="state-sub" style="font-size:12px; fill:#991b1b;">任意状态：急停 / 堵转 / 链路断</text>
+          <text x="1085" y="134" class="state-sub" style="font-size:12px; fill:#991b1b;">→ FAULT；人工复位 / 重新上电</text>
+          <text x="1085" y="152" class="state-sub" style="font-size:12px; fill:#991b1b;">→ BOOT</text>
+        </g>
+        <path d="M1230 150 H1260" class="flow flow-red flow-dash" marker-end="url(#m-arrow-red)"/>
+
+        <text x="500" y="288" class="note-sm">READY 时收到机构宏 → MECH_BUSY；完成/失败由 /mechanism_status 上报。</text>
+        <text x="500" y="310" class="note-sm">Safety 任务持续监控：200 ms 无新 /cmd_vel 停车、堵转、急停等。</text>
+        <text x="500" y="332" class="note-sm">SerialComm 20 ms 收发串口文本行；MotorCtrl / Odom / Safety / Mechanism 并行。</text>
+        <text x="500" y="354" class="note-sm">chassis_idle 由上位机从 /odom twist 判断；MCU 不新增 idle 字段。</text>
+      </svg>
+    </div>
+
+    <table class="mcu-table">
+      <thead>
+        <tr>
+          <th>任务</th>
+          <th>周期</th>
+          <th>优先级</th>
+          <th>工作</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>MotorCtrl</strong></td>
+          <td>1 ms</td>
+          <td>最高</td>
+          <td>读最新速度指令 → 麦轮逆运动学 → 四轮速度 PID → PWM</td>
+        </tr>
+        <tr>
+          <td><strong>Odom/Sensor</strong></td>
+          <td>5 ms</td>
+          <td>高</td>
+          <td>读编码器、IMU → 麦轮正运动学 → 积分里程计；50–100 Hz 更新，MCU 仍负责算 odom</td>
+        </tr>
+        <tr>
+          <td><strong>Safety</strong></td>
+          <td>10 ms</td>
+          <td>高</td>
+          <td>200 ms 无新 <code>/cmd_vel</code> 停车；堵转 / 超时 / 故障 / 急停</td>
+        </tr>
+        <tr>
+          <td><strong>Mechanism</strong></td>
+          <td>10 ms</td>
+          <td>中</td>
+          <td>执行机构宏（抓取 / 放置 / 升降 / 托盘），维护动作状态</td>
+        </tr>
+        <tr>
+          <td><strong>SerialComm</strong></td>
+          <td>20 ms</td>
+          <td>中低</td>
+          <td>串口文本行收发：收 <code>/cmd_vel</code>、<code>/mechanism_cmd</code> 文本行，发 odom / 机构状态 / 故障文本行</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>上下位机状态对应</h2>
+      <span class="pill">状态机归上位机</span>
+    </div>
+    <table class="map-table">
+      <thead>
+        <tr>
+          <th>上位机 mission_node</th>
+          <th>MCU 对外状态</th>
+          <th>交互 / 判据</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="tag">INIT</span></td>
+          <td><span class="tag amber">BOOT → READY</span></td>
+          <td>上位机等 <code>/odom</code>、<code>/mechanism_status</code> 心跳，发机构 HOME；MCU 只执行和上报。</td>
+        </tr>
+        <tr>
+          <td><span class="tag">GO_* / BACK_OFF</span></td>
+          <td><span class="tag">DRIVE</span></td>
+          <td>上位机发 <code>/cmd_vel</code> 做位姿闭环航点跟踪；MCU 速度执行并上报 <code>/odom</code>。</td>
+        </tr>
+        <tr>
+          <td><span class="tag purple">SEARCH_BLOCK / APPROACH_BLOCK / STACK_ALIGN</span></td>
+          <td><span class="tag">DRIVE / READY</span></td>
+          <td>视觉伺服由上位机做；MCU 只看速度指令。抓取/放置前先停车。</td>
+        </tr>
+        <tr>
+          <td><span class="tag amber">GRASP / PLACE</span></td>
+          <td><span class="tag amber">MECH_BUSY</span></td>
+          <td>发 <code>/mechanism_cmd</code> 事件；等 <code>/mechanism_status</code> 为 DONE / FAIL。</td>
+        </tr>
+        <tr>
+          <td><span class="tag teal">WAIT_IDLE（fix hook）</span></td>
+          <td><span class="tag">STOPPING → READY</span></td>
+          <td>上位机从 <code>/odom</code> 的 twist 判断停稳（<code>IDLE_V</code> / <code>IDLE_W</code> / <code>IDLE_HOLD</code>），并等机构空闲、无 fault。</td>
+        </tr>
+        <tr>
+          <td><span class="tag teal">FIX_POSE</span></td>
+          <td><span class="tag">READY</span></td>
+          <td>MCU 已停稳；上位机让 vision 追踪修正目标，算 <code>dx/dy/dyaw</code> 更新 <code>pose_offset</code>。不改 raw <code>/odom</code>，不驱动底盘。</td>
+        </tr>
+        <tr>
+          <td><span class="tag red">FAULT</span></td>
+          <td><span class="tag red">FAULT</span></td>
+          <td>安全故障 / 急停 / 堵转 / 链路断；人工复位后回 <code>INIT</code> / <code>BOOT</code>，不能自动猛冲。</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>图例与约定</h2>
+      <span class="pill">v5-A</span>
+    </div>
+    <div class="legend-grid">
+      <div class="legend-item"><span class="swatch nav"></span>航点 / 行驶状态</div>
+      <div class="legend-item"><span class="swatch vision"></span>视觉搜索 / 伺服</div>
+      <div class="legend-item"><span class="swatch mech"></span>机构宏状态</div>
+      <div class="legend-item"><span class="swatch ok"></span>决策 / 空闲</div>
+      <div class="legend-item"><span class="swatch fault"></span>FAULT / 安全停车</div>
+      <div class="legend-item"><span class="legend-line blue"></span>主流程 / 正常转移</div>
+      <div class="legend-item"><span class="legend-line purple"></span>视觉失败 / 回退</div>
+      <div class="legend-item"><span class="legend-line teal"></span>修正 hook / 交互</div>
+      <div class="legend-item"><span class="legend-line red"></span>故障 / 强制停车</div>
+    </div>
+    <div class="notes" style="margin-top:12px;">
+      <div class="note-card"><strong>状态机归属：</strong>所有 mission 状态都在上位机；MCU 只有自己的运行/任务状态，不参与“到点 / 修正 / 决策”。</div>
+      <div class="note-card"><strong>修正点初始为空：</strong>没有 <code>fix_target</code> 的航点不触发 <code>WAIT_IDLE → FIX_POSE</code>；需要时再加坐标和视觉目标。</div>
+      <div class="note-card"><strong>修正只改估计：</strong><code>FIX_POSE</code> 用目标参考位姿和追踪结果算 <code>dx/dy/dyaw</code>，更新 <code>pose_offset</code>；物理 yaw 对正交给下一段 / <code>RAMP_ALIGN</code>。</div>
+      <div class="note-card"><strong>失败默认继续：</strong>看不到目标、置信度低或修正量超限时不更新 <code>pose_offset</code>，记录后继续原路径；配置可改为重试或 FAULT。</div>
+      <div class="note-card"><strong>后续不停车修正：</strong>保持 <code>/vision/mode = 10 + index</code>、<code>/vision/target</code> 目标位姿和 <code>pose_offset</code> 更新接口不变，只把停车/等 idle 换成经过修正区时持续更新。</div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

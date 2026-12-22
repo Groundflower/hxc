@@ -1,11 +1,11 @@
 import rclpy
 from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Image
+from rclpy.qos import qos_profile_sensor_data
 from cv_bridge import CvBridge, CvBridgeError
 import cv2
 
-
+# 此节点打算仅收mode和发识别结果，识别交给别的节点
 class CvNode(Node):
     def __init__(self):
         super().__init__('cv_node')
@@ -14,7 +14,7 @@ class CvNode(Node):
         # 传感器数据用 SensorDataQoS，避免和发布端 QoS 不匹配
         self.sub = self.create_subscription(
             Image,
-            '/camera/image_raw',
+            '/image_raw',
             self.image_callback,
             qos_profile_sensor_data
         )
@@ -31,14 +31,9 @@ class CvNode(Node):
             self.get_logger().error(f'cv_bridge error: {e}')
             return
 
-        # ---- 在这里做 CV 处理 ----
-        # 例：灰度化
-        # gray = cv2.cvtColor(cv_img, cv2.COLOR_BGR2GRAY)
-
-        # ---- 调试显示 ----
-        cv2.imshow('result', cv_img)
+        cv2.imshow("raw",cv_img)
         cv2.waitKey(1)
-
+       
         # ---- 发布处理结果（可选） ----
         # out_msg = self.bridge.cv2_to_imgmsg(cv_img, encoding='bgr8')
         # out_msg.header = msg.header

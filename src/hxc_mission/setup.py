@@ -24,6 +24,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
+            "mission_node = hxc_mission.mission_node:main"
         ],
     },
 )

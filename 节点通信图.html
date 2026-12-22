@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>导航思路 v5 · 节点通信图</title>
+<style>
+  :root {
+    --bg: #f3f6fb;
+    --card: #ffffff;
+    --ink: #172033;
+    --muted: #5b6b84;
+    --line: #d9e2ef;
+    --blue: #2563eb;
+    --blue-soft: #eaf3ff;
+    --purple: #7c3aed;
+    --purple-soft: #f3ecff;
+    --teal: #0f766e;
+    --teal-soft: #e7f7f4;
+    --amber: #b45309;
+    --amber-soft: #fff7e6;
+    --gray-soft: #f1f5f9;
+    --shadow: 0 14px 40px rgba(23, 32, 51, 0.08);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background:
+      radial-gradient(1200px 500px at 8% -10%, #e5efff 0%, transparent 60%),
+      radial-gradient(900px 500px at 100% 0%, #e9f8f4 0%, transparent 55%),
+      var(--bg);
+    color: var(--ink);
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
+    line-height: 1.55;
+  }
+
+  .page {
+    width: min(1720px, calc(100% - 32px));
+    margin: 0 auto;
+    padding: 28px 0 48px;
+  }
+
+  .hero {
+    padding: 26px 30px 24px;
+    border: 1px solid rgba(37, 99, 235, 0.16);
+    border-radius: 22px;
+    background: linear-gradient(135deg, #ffffff 0%, #f7fbff 58%, #f2fbf8 100%);
+    box-shadow: var(--shadow);
+    margin-bottom: 18px;
+  }
+
+  .kicker {
+    color: var(--teal);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  h1 {
+    margin: 6px 0 8px;
+    font-size: clamp(26px, 3vw, 38px);
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+  }
+
+  .sub {
+    margin: 0;
+    max-width: 1100px;
+    color: var(--muted);
+    font-size: 15px;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    box-shadow: var(--shadow);
+    padding: 20px 22px 22px;
+    margin-top: 18px;
+  }
+
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+
+  .card-head h2 {
+    margin: 0;
+    font-size: 19px;
+    letter-spacing: -0.01em;
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: var(--teal-soft);
+    color: var(--teal);
+    border: 1px solid #bfe7df;
+    font-size: 12.5px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .svg-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border-radius: 16px;
+    border: 1px solid #e1e9f4;
+    background: #fff;
+  }
+
+  svg {
+    display: block;
+    width: 100%;
+    min-width: 1280px;
+    height: auto;
+  }
+
+  svg text {
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
+  }
+
+  .zone { fill: #f8fbff; stroke: #c7dcff; stroke-width: 2; }
+  .mcu-zone { fill: #fffdf6; stroke: #f3d38b; }
+  .zone-title { font-size: 17px; font-weight: 700; fill: #1e3a8a; }
+  .mcu-zone-title { font-size: 17px; font-weight: 700; fill: #92400e; }
+
+  .box { stroke-width: 2.2; }
+  .ext { fill: #f8fafc; stroke: #94a3b8; }
+  .vision { fill: var(--purple-soft); stroke: #a78bfa; }
+  .mission { fill: var(--blue-soft); stroke: #60a5fa; }
+  .bridge { fill: var(--teal-soft); stroke: #5eead4; }
+  .log { fill: #f8fafc; stroke: #cbd5e1; stroke-dasharray: 6 5; }
+  .mcu { fill: #fffaf0; stroke: #f59e0b; }
+  .task { fill: #fff7e6; stroke: #f3c470; }
+  .serialcomm { fill: #ecfdf5; stroke: #34d399; }
+
+  .t-title { font-size: 17px; font-weight: 700; fill: #172033; text-anchor: middle; }
+  .t-sub { font-size: 12.5px; fill: #42526e; text-anchor: middle; }
+  .t-label { font-size: 13px; fill: #334155; text-anchor: middle; }
+  .t-small { font-size: 11.5px; fill: #64748b; text-anchor: middle; }
+  .note { font-size: 12.5px; fill: #475569; }
+  .lbl { font-size: 12px; fill: #334155; text-anchor: middle; paint-order: stroke; stroke: #ffffff; stroke-width: 5px; stroke-linejoin: round; }
+  .lbl-start { font-size: 12px; fill: #334155; text-anchor: start; paint-order: stroke; stroke: #f8fbff; stroke-width: 5px; stroke-linejoin: round; }
+  .lbl-red { fill: #b91c1c; }
+  .flow { fill: none; stroke: #475569; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .flow-blue { stroke: #2563eb; }
+  .flow-purple { stroke: #7c3aed; }
+  .flow-teal { stroke: #0f766e; }
+  .flow-amber { stroke: #b45309; stroke-width: 2.4; }
+  .flow-dash { stroke-dasharray: 7 6; }
+
+  .legend-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 13px;
+    background: #fbfdff;
+    color: #334155;
+    font-size: 13px;
+  }
+
+  .swatch {
+    width: 26px;
+    height: 12px;
+    border-radius: 4px;
+    flex: 0 0 auto;
+    border: 1px solid transparent;
+  }
+
+  .swatch.vision { background: var(--purple-soft); border-color: #a78bfa; }
+  .swatch.mission { background: var(--blue-soft); border-color: #60a5fa; }
+  .swatch.bridge { background: var(--teal-soft); border-color: #5eead4; }
+  .swatch.mcu { background: var(--amber-soft); border-color: #f3c470; }
+
+  .legend-line {
+    display: inline-block;
+    width: 34px;
+    height: 0;
+    border-top: 2px solid #475569;
+    flex: 0 0 auto;
+  }
+  .legend-line.ros { border-top-color: var(--blue); }
+  .legend-line.uart { border-top-color: var(--amber); border-top-width: 3px; }
+  .legend-line.event { border-top: 2px dashed #94a3b8; }
+
+  .notes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 10px;
+  }
+
+  .note-card {
+    padding: 12px 14px;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #fbfdff;
+    color: #41526b;
+    font-size: 13px;
+  }
+
+  .note-card strong { color: #172033; }
+
+  @media (max-width: 900px) {
+    .page { width: min(100% - 18px, 1720px); padding-top: 14px; }
+    .hero, .card { padding: 16px; border-radius: 16px; }
+  }
+
+  @media print {
+    body { background: #fff; }
+    .page { width: 100%; padding: 0; }
+    .hero, .card { box-shadow: none; }
+    .svg-wrap { overflow: visible; }
+    svg { min-width: 0; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="hero">
+    <div class="kicker">导航思路 v5 · A 版</div>
+    <h1>节点通信图</h1>
+    <p class="sub">
+      上位机保留 v4 的话题接口：<strong>mission_node</strong> 只认话题，不碰串口；
+      <strong>serial_bridge</strong> 用 readline 读串口文本行，负责串口 ↔ 话题的适配；下位机 MCU 只执行速度/机构指令并上报自己的状态。
+    </p>
+  </header>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>通信总览</h2>
+      <span class="pill">serial_bridge 直接 readline</span>
+    </div>
+    <div class="svg-wrap">
+      <svg viewBox="0 0 1600 1000" role="img" aria-labelledby="comm-title comm-desc">
+        <title id="comm-title">v5 节点通信图</title>
+        <desc id="comm-desc">上位机 vision_node、mission_node、serial_bridge 与下位机 MCU 之间的 ROS 话题、串口文本行和 MCU 内部任务关系。</desc>
+
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+          </marker>
+          <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#2563eb"/>
+          </marker>
+          <marker id="arrow-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#7c3aed"/>
+          </marker>
+          <marker id="arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#0f766e"/>
+          </marker>
+          <marker id="arrow-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#b45309"/>
+          </marker>
+        </defs>
+
+        <rect x="0" y="0" width="1600" height="1000" fill="#ffffff"/>
+
+        <!-- 外部输入 -->
+        <g>
+          <rect x="70" y="30" width="220" height="64" rx="14" class="box ext"/>
+          <text x="180" y="57" class="t-title">USB 相机</text>
+          <text x="180" y="77" class="t-sub">UVC · 直接打开</text>
+        </g>
+        <g>
+          <rect x="540" y="30" width="220" height="64" rx="14" class="box ext"/>
+          <text x="650" y="57" class="t-title">/start</text>
+          <text x="650" y="77" class="t-sub">外部发车触发（事件）</text>
+        </g>
+
+        <!-- 上位机 -->
+        <rect x="40" y="150" width="1520" height="390" rx="24" class="zone"/>
+        <text x="65" y="181" class="zone-title">上位机 · Orange Pi 4 Pro / Ubuntu 22.04 / ROS2 Humble</text>
+
+        <g>
+          <rect x="80" y="220" width="280" height="130" rx="18" class="box vision"/>
+          <text x="220" y="247" class="t-title">vision_node</text>
+          <text x="220" y="271" class="t-sub">USB 相机 → OpenCV HSV + PnP</text>
+          <text x="220" y="293" class="t-sub">发 /vision/target</text>
+          <text x="220" y="315" class="t-sub">收 /vision/mode</text>
+        </g>
+
+        <g>
+          <rect x="520" y="200" width="320" height="170" rx="18" class="box mission"/>
+          <text x="680" y="227" class="t-title">mission_node</text>
+          <text x="680" y="251" class="t-sub">任务状态机 · 运行系位姿 · 航点跟踪</text>
+          <text x="680" y="273" class="t-sub">视觉伺服 · 决策 · pose_offset 修正</text>
+          <text x="680" y="299" class="t-sub">发 /cmd_vel、/mechanism_cmd</text>
+          <text x="680" y="321" class="t-sub">收 /odom、/mechanism_status、/fault</text>
+        </g>
+
+        <g>
+          <rect x="1030" y="210" width="300" height="170" rx="18" class="box bridge"/>
+          <text x="1180" y="237" class="t-title">serial_bridge</text>
+          <text x="1180" y="261" class="t-sub">串口 readline 文本行</text>
+          <text x="1180" y="283" class="t-sub">↔ /odom /mechanism_status /fault</text>
+          <text x="1180" y="305" class="t-sub">↔ /cmd_vel /mechanism_cmd</text>
+        </g>
+
+        <g>
+          <rect x="540" y="430" width="280" height="44" rx="12" class="box log"/>
+          <text x="680" y="457" class="t-label">/mission/state 10 Hz → 日志/调试</text>
+        </g>
+
+        <text x="65" y="513" class="note">mission_node 不解析串口；serial_bridge 只做串口文本行 ↔ v4 话题的适配。任务状态机全在上位机，MCU 不维护 mission 状态。</text>
+
+        <!-- 上位机连线 -->
+        <path d="M180 94 V220" class="flow" marker-end="url(#arrow)"/>
+        <text x="196" y="130" class="lbl-start">USB UVC</text>
+        <text x="196" y="147" class="lbl-start">（不经过 image topic）</text>
+
+        <path d="M650 94 L680 200" class="flow flow-dash" marker-end="url(#arrow)"/>
+        <text x="696" y="128" class="lbl-start">事件</text>
+
+        <path d="M360 250 H520" class="flow flow-purple" marker-end="url(#arrow-purple)"/>
+        <text x="440" y="238" class="lbl">/vision/target</text>
+        <text x="440" y="220" class="t-small">10–30 Hz</text>
+
+        <path d="M520 330 H360" class="flow flow-purple" marker-end="url(#arrow-purple)"/>
+        <text x="440" y="349" class="lbl">/vision/mode</text>
+        <text x="440" y="368" class="t-small">变化时</text>
+
+        <path d="M840 250 H1030" class="flow flow-blue" marker-end="url(#arrow-blue)"/>
+        <text x="935" y="238" class="lbl">/cmd_vel（50 Hz）</text>
+
+        <path d="M840 280 H1030" class="flow flow-blue" marker-end="url(#arrow-blue)"/>
+        <text x="935" y="299" class="lbl">/mechanism_cmd（事件）</text>
+
+        <path d="M1030 325 H840" class="flow flow-blue" marker-end="url(#arrow-blue)"/>
+        <text x="935" y="344" class="lbl">/odom（50 Hz）</text>
+
+        <path d="M1030 355 H840" class="flow flow-blue" marker-end="url(#arrow-blue)"/>
+        <text x="935" y="375" class="lbl">/mechanism_status、/fault</text>
+
+        <path d="M680 370 V430" class="flow flow-dash" marker-end="url(#arrow)"/>
+
+        <!-- 串口 -->
+        <path d="M1160 380 V660" class="flow flow-amber" marker-end="url(#arrow-amber)"/>
+        <path d="M1200 660 V380" class="flow flow-amber" marker-end="url(#arrow-amber)"/>
+        <text x="980" y="440" class="lbl-start">UART 921600 8N1</text>
+        <text x="980" y="458" class="lbl-start">readline 文本行</text>
+        <text x="980" y="476" class="lbl-start">无帧头 / CRC</text>
+
+        <!-- 下位机 -->
+        <rect x="40" y="570" width="1520" height="390" rx="24" class="zone mcu-zone"/>
+        <text x="65" y="601" class="mcu-zone-title">下位机 · STM32F407VET6 / FreeRTOS（不跑 micro-ROS）</text>
+
+        <rect x="680" y="620" width="860" height="300" rx="22" class="box mcu"/>
+        <text x="700" y="651" class="t-title" style="text-anchor:start; fill:#92400e;">MCU · STM32F407 + FreeRTOS</text>
+
+        <g>
+          <rect x="1070" y="660" width="220" height="52" rx="13" class="box serialcomm"/>
+          <text x="1180" y="682" class="t-title" style="font-size:15px;">SerialComm · 20 ms</text>
+          <text x="1180" y="700" class="t-sub">串口文本行收发</text>
+        </g>
+
+        <!-- MCU 内部总线 -->
+        <path d="M1180 712 V750" class="flow flow-amber"/>
+        <path d="M740 750 H1480" class="flow flow-amber"/>
+        <path d="M785 750 V790" class="flow flow-amber"/>
+        <path d="M985 750 V790" class="flow flow-amber"/>
+        <path d="M1180 750 V790" class="flow flow-amber"/>
+        <path d="M1385 750 V790" class="flow flow-amber"/>
+
+        <g>
+          <rect x="700" y="790" width="170" height="60" rx="12" class="box task"/>
+          <text x="785" y="813" class="t-title" style="font-size:14px;">MotorCtrl · 1 ms</text>
+          <text x="785" y="832" class="t-sub">麦轮逆解 / 四轮 PID</text>
+        </g>
+        <g>
+          <rect x="890" y="790" width="190" height="60" rx="12" class="box task"/>
+          <text x="985" y="813" class="t-title" style="font-size:14px;">Odom/Sensor · 5 ms</text>
+          <text x="985" y="832" class="t-sub">编码器 + IMU / 积分</text>
+        </g>
+        <g>
+          <rect x="1100" y="790" width="160" height="60" rx="12" class="box task"/>
+          <text x="1180" y="813" class="t-title" style="font-size:14px;">Safety · 10 ms</text>
+          <text x="1180" y="832" class="t-sub">200 ms 超时 / 堵转</text>
+        </g>
+        <g>
+          <rect x="1280" y="790" width="210" height="60" rx="12" class="box task"/>
+          <text x="1385" y="813" class="t-title" style="font-size:14px;">Mechanism · 10 ms</text>
+          <text x="1385" y="832" class="t-sub">机构宏 / 动作状态</text>
+        </g>
+
+        <text x="700" y="886" class="note">电机 / 编码器 / IMU · 夹爪 / 升降 / 托盘</text>
+        <text x="700" y="905" class="note">MCU 只执行速度指令与机构宏，并上报自己的状态；不参与 mission 状态机。</text>
+      </svg>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>图例</h2>
+      <span class="pill">v4 话题接口保持</span>
+    </div>
+    <div class="legend-grid">
+      <div class="legend-item"><span class="legend-line ros"></span>ROS 话题（运行在上位机）</div>
+      <div class="legend-item"><span class="legend-line uart"></span>UART 串口文本行（readline）</div>
+      <div class="legend-item"><span class="legend-line event"></span>外部事件 / 调试</div>
+      <div class="legend-item"><span class="swatch vision"></span>vision_node</div>
+      <div class="legend-item"><span class="swatch mission"></span>mission_node</div>
+      <div class="legend-item"><span class="swatch bridge"></span>serial_bridge</div>
+      <div class="legend-item"><span class="swatch mcu"></span>下位机 MCU</div>
+    </div>
+  </section>
+
+  <section class="card notes">
+    <div class="note-card"><strong>话题不重复造：</strong>保持 v4 的 `/cmd_vel`、`/odom`、`/mechanism_cmd`、`/mechanism_status`、`/fault`、`/vision/mode`、`/vision/target`、`/mission/state`、`/start`。</div>
+    <div class="note-card"><strong>串口桥只做适配：</strong>串口按行收发文本，`serial_bridge` 直接 readline；不设计帧头/CRC/粘包解析，行格式在实现时定。</div>
+    <div class="note-card"><strong>里程计仍由 MCU 算：</strong>MCU 的 Odom/Sensor 任务积分运行系位姿；上位机只维护 `pose_offset`，不改 raw `/odom`。</div>
+    <div class="note-card"><strong>停稳由上位机判：</strong>`chassis_idle` 从 `/odom` 的 twist 判断（速度阈值 + 保持时间），不是 MCU 新字段；机构完成看 `/mechanism_status`。</div>
+    <div class="note-card"><strong>修正目标：</strong>`/vision/mode = 10 + target_index` 时，`/vision/target` 的 `x/y/yaw` 表示目标相对底盘的位姿。没有新增话题。</div>
+    <div class="note-card"><strong>状态机归属：</strong>上位机 `mission_node` 负责所有任务状态；MCU 只收速度指令、机构宏，发 `/odom`、`/mechanism_status`、`/fault`。</div>
+  </section>
+</main>
+</body>
+</html>
